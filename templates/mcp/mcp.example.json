@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "api-delivery-tools": {
+      "type": "http",
+      "url": "https://ai-gateway.example.com/mcp/api-delivery-tools",
+      "headers": {
+        "Authorization": "Bearer ${AI_GATEWAY_TOKEN}"
+      }
+    },
+    "api-delivery-tools-local": {
+      "type": "stdio",
+      "command": "aiad",
+      "args": ["serve"]
+    }
+  }
+}

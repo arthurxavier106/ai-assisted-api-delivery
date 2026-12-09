@@ -1,0 +1,39 @@
+# Governance contract applied to every API before it reaches production.
+# The same rules exist as a Spectral ruleset in templates/governance/spectral-ruleset.yaml
+# so the pipeline and the agent fail for the same reasons.
+contract: api-governance
+version: 1.0.0
+
+rules:
+  INFO-001:
+    severity: error
+    description: info.version follows semantic versioning (MAJOR.MINOR.PATCH).
+  INFO-002:
+    severity: error
+    description: info.contact.email names the owning team.
+  SRV-001:
+    severity: error
+    description: The server URL uses HTTPS and ends with a major version segment such as /v1.
+  PATH-001:
+    severity: error
+    description: Path segments are lowercase kebab-case or {parameters}.
+  PATH-002:
+    severity: error
+    description: Paths name resources, not actions (no verbs such as /getOrders or /create-invoice).
+  OP-001:
+    severity: error
+    description: Every operation has an operationId in camelCase.
+  OP-002:
+    severity: warning
+    description: Every operation has a summary.
+  OP-003:
+    severity: error
+    description: Every operation declares at least one 4xx response and a 500 response.
+  ERR-001:
+    severity: error
+    description: Error responses (4xx and 5xx) use the shared Error schema.
+  SEC-001:
+    severity: error
+    description: Every operation is secured, unless it is explicitly marked x-public.
+
+verbs: [get, list, fetch, create, add, update, edit, delete, remove, search, query]

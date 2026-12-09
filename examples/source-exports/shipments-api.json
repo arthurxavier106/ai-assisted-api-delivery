@@ -1,0 +1,52 @@
+{
+  "api": {
+    "name": "Shipments API",
+    "version": "1.0.2",
+    "basePath": "/shipments/v1",
+    "description": "Track shipments for paid orders.",
+    "owner": "logistics-team@example.com",
+    "backend": "https://shipping.internal.example.com"
+  },
+  "operations": [
+    {
+      "method": "GET",
+      "path": "/shipments/{shipmentId}",
+      "operationId": "getShipment",
+      "summary": "Get a shipment",
+      "description": "Returns the shipment and its latest tracking status.",
+      "responses": {
+        "200": {
+          "description": "Shipment found",
+          "schema": "Shipment"
+        }
+      }
+    }
+  ],
+  "schemas": {
+    "Shipment": {
+      "type": "object",
+      "required": [
+        "id",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "policies": [
+    {
+      "type": "apiKey",
+      "header": "X-API-Key"
+    },
+    {
+      "type": "customScript",
+      "script": "legacy-header-rewrite.js"
+    }
+  ]
+}

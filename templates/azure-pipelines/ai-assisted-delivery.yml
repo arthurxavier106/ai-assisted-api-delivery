@@ -1,0 +1,98 @@
+# AI-assisted delivery pipeline for one API (Azure DevOps template).
+#
+#   build -> contract gate -> dev + contract tests -> AI documentation update
+#         -> governance approval -> production -> verify (rollback PR on drift)
+#
+# Commands marked "replace" are placeholders for your gateway and repositories.
+# The governance approval is configured on the `api-production` environment
+# (Pipelines > Environments > Approvals and checks), not in this file.
+
+trigger:
+  branches:
+    include: [main]
+
+variables:
+  - group: ai-gateway # AI_GATEWAY_URL and AI_GATEWAY_TOKEN (secret); LLM calls never go direct to a provider
+  - name: contractPath
+    value: openapi/openapi.json
+  - name: spectral
+    value: npx --yes @stoplight/spectral-cli@6
+
+stages:
+  - stage: build
+    jobs:
+      - job: build_and_gate
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - checkout: self
+          - script: make setup test
+            displayName: Unit tests
+          - script: $(spectral) lint $(contractPath) --ruleset templates/governance/spectral-ruleset.yaml --fail-severity error
+            displayName: Contract gate (same rules as the governance contract)
+          - publish: $(contractPath)
+            artifact: contract
+
+  - stage: dev
+    dependsOn: build
+    jobs:
+      - deployment: deploy_dev
+        environment: api-dev
+        pool:
+          vmImage: ubuntu-latest
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - download: current
+                  artifact: contract
+                - script: ./scripts/deploy-api.sh dev $(Pipeline.Workspace)/contract/openapi.json # replace
+                  displayName: Deploy to dev
+                - script: |
+                    pip install -e ".[dev]"
+                    pytest -q templates/testing tests/generated
+                  displayName: Contract tests (hand-written and AI-generated cases)
+                  env:
+                    CONTRACT_BASE_URL: $(DEV_BASE_URL)
+                    CONTRACT_PATH: $(Pipeline.Workspace)/contract/openapi.json
+
+  - stage: docs
+    dependsOn: dev
+    jobs:
+      - job: ai_documentation
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - checkout: self
+          - download: current
+            artifact: contract
+          # An LLM (through the AI gateway) rewrites the consumer docs from the contract and the change
+          # log, then opens a pull request in the docs repository. Governance reviews it like code.
+          - script: ./scripts/update-docs.sh $(Pipeline.Workspace)/contract/openapi.json # replace
+            displayName: Draft documentation update and open a review PR
+            env:
+              AI_GATEWAY_URL: $(AI_GATEWAY_URL)
+              AI_GATEWAY_TOKEN: $(AI_GATEWAY_TOKEN)
+
+  - stage: production
+    dependsOn: docs
+    jobs:
+      - deployment: deploy_production
+        environment: api-production # approval check: governance team
+        pool:
+          vmImage: ubuntu-latest
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - download: current
+                  artifact: contract
+                - script: ./scripts/deploy-api.sh production $(Pipeline.Workspace)/contract/openapi.json # replace
+                  displayName: Deploy to production
+                - script: ./scripts/verify-published-contract.sh $(Pipeline.Workspace)/contract/openapi.json # replace
+                  displayName: Compare the published contract with the approved one
+                - script: ./scripts/open-rollback-pr.sh # replace
+                  displayName: Open a rollback pull request when verification fails
+                  condition: failed()

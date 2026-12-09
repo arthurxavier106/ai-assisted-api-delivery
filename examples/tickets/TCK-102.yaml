@@ -1,0 +1,6 @@
+# Blocked by governance: verb in the path, version not semver, no owner, missing summary.
+id: TCK-102
+title: Migrate Invoices API to the target gateway
+requested_by: billing-team@example.com
+source_export: ../source-exports/invoices-api.json
+target_environment: production

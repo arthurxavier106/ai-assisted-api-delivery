@@ -1,0 +1,123 @@
+{
+  "api": {
+    "name": "Orders API",
+    "version": "1.4.0",
+    "basePath": "/orders/v1",
+    "description": "Create and track customer orders.",
+    "owner": "orders-team@example.com",
+    "backend": "https://orders.internal.example.com"
+  },
+  "operations": [
+    {
+      "method": "GET",
+      "path": "/orders",
+      "operationId": "listOrders",
+      "summary": "List orders",
+      "description": "Returns the customer's orders, newest first. Filter by status to narrow the list.",
+      "query": [
+        {
+          "name": "status",
+          "type": "string"
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Orders found",
+          "schema": "OrderList"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/orders",
+      "operationId": "createOrder",
+      "summary": "Create an order",
+      "description": "Creates an order in NEW status. Payment happens in a separate step.",
+      "body": "NewOrder",
+      "responses": {
+        "201": {
+          "description": "Order created",
+          "schema": "Order"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/orders/{orderId}",
+      "operationId": "getOrder",
+      "summary": "Get an order",
+      "description": "Returns one order by id, including its current status.",
+      "responses": {
+        "200": {
+          "description": "Order found",
+          "schema": "Order"
+        },
+        "404": {
+          "description": "Order not found"
+        }
+      }
+    }
+  ],
+  "schemas": {
+    "Order": {
+      "type": "object",
+      "required": [
+        "id",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "NEW",
+            "PAID",
+            "SHIPPED"
+          ]
+        },
+        "total": {
+          "type": "number"
+        }
+      }
+    },
+    "NewOrder": {
+      "type": "object",
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "OrderList": {
+      "type": "array",
+      "items": {
+        "ref": "Order"
+      }
+    }
+  },
+  "policies": [
+    {
+      "type": "apiKey",
+      "header": "X-API-Key"
+    },
+    {
+      "type": "rateLimit",
+      "requests": 100,
+      "per": "minute"
+    },
+    {
+      "type": "cors",
+      "origins": [
+        "https://shop.example.com"
+      ]
+    }
+  ]
+}

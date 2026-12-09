@@ -1,0 +1,23 @@
+# Secret-scanning rules shared by three checkpoints:
+#   1. the developer's pre-commit hook,
+#   2. the pipeline,
+#   3. the AI gateway guardrail that inspects files before an assistant reads them.
+# One rule set means a secret blocked in one place is blocked in all of them.
+#
+#   gitleaks git --config templates/guardrails/gitleaks.toml .
+title = "ai-assisted-api-delivery secrets"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "ai-gateway-token"
+description = "Token issued by the internal AI gateway"
+regex = '''aigw_[A-Za-z0-9]{32,}'''
+keywords = ["aigw_"]
+
+[[rules]]
+id = "connection-string-password"
+description = "Password embedded in a JDBC or ODBC connection string"
+regex = '''(?i)(jdbc|odbc):[^\s'"]*(password|pwd)=[^;&\s'"]+'''
+keywords = ["jdbc:", "odbc:"]

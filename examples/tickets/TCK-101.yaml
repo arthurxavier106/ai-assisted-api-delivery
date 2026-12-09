@@ -1,0 +1,6 @@
+# Happy path: a clean export that follows the standards.
+id: TCK-101
+title: Migrate Orders API to the target gateway
+requested_by: orders-team@example.com
+source_export: ../source-exports/orders-api.json
+target_environment: production

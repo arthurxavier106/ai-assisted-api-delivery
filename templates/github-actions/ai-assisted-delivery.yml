@@ -1,0 +1,95 @@
+# AI-assisted delivery pipeline for one API (GitHub Actions template).
+# Copy to .github/workflows/ in the API repository.
+#
+#   build -> contract gate -> dev + contract tests -> AI documentation update
+#         -> governance approval -> production -> verify (rollback PR on drift)
+#
+# Commands marked "replace" are placeholders for your gateway and repositories.
+# The governance approval is a required reviewer on the `api-production` environment.
+
+name: api-delivery
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  CONTRACT_PATH: openapi/openapi.json
+  SPECTRAL: npx --yes @stoplight/spectral-cli@6
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: make setup test
+      - name: Contract gate (same rules as the governance contract)
+        run: $SPECTRAL lint "$CONTRACT_PATH" --ruleset templates/governance/spectral-ruleset.yaml --fail-severity error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: contract
+          path: ${{ env.CONTRACT_PATH }}
+
+  dev:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: api-dev
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: contract
+          path: contract
+      - run: ./scripts/deploy-api.sh dev contract/openapi.json # replace
+      - name: Contract tests (hand-written and AI-generated cases)
+        run: |
+          pip install -e ".[dev]"
+          pytest -q templates/testing tests/generated
+        env:
+          CONTRACT_BASE_URL: ${{ vars.DEV_BASE_URL }}
+          CONTRACT_PATH: contract/openapi.json
+
+  docs:
+    needs: dev
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: contract
+          path: contract
+      # An LLM (through the AI gateway) drafts the consumer docs from the contract and the change log,
+      # then opens a pull request in the docs repository for governance review.
+      - run: ./scripts/update-docs.sh contract/openapi.json # replace
+        env:
+          AI_GATEWAY_URL: ${{ vars.AI_GATEWAY_URL }}
+          AI_GATEWAY_TOKEN: ${{ secrets.AI_GATEWAY_TOKEN }}
+
+  production:
+    needs: docs
+    runs-on: ubuntu-latest
+    environment: api-production # required reviewers: governance team
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: contract
+          path: contract
+      - run: ./scripts/deploy-api.sh production contract/openapi.json # replace
+      - name: Compare the published contract with the approved one
+        run: ./scripts/verify-published-contract.sh contract/openapi.json # replace
+      - name: Open a rollback pull request when verification fails
+        if: failure()
+        run: ./scripts/open-rollback-pr.sh # replace

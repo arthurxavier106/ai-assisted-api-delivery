@@ -1,0 +1,6 @@
+# Blocked for a human decision: a custom script policy has no row in the policy mapping standard.
+id: TCK-103
+title: Migrate Shipments API to the target gateway
+requested_by: logistics-team@example.com
+source_export: ../source-exports/shipments-api.json
+target_environment: production

@@ -1,0 +1,58 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - name: Lint
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Tests
+        run: pytest -q
+      - name: Demo tickets
+        run: |
+          aiad migrate examples/tickets/TCK-101.yaml --approve
+          # TCK-102 (governance) and TCK-103 (undocumented policy) must stop before publishing
+          for ticket in TCK-102 TCK-103; do
+            if aiad migrate "examples/tickets/$ticket.yaml" --approve; then
+              echo "::error::$ticket was published but should have been blocked"
+              exit 1
+            fi
+          done
+
+  contract-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - name: Generate contracts from the source exports
+        run: |
+          mkdir -p build
+          aiad spec examples/source-exports/orders-api.json > build/orders-api.json
+          aiad spec examples/source-exports/invoices-api.json > build/invoices-api.json
+      - name: Spectral gate passes the compliant contract
+        run: npx --yes @stoplight/spectral-cli@6 lint build/orders-api.json --ruleset templates/governance/spectral-ruleset.yaml --fail-severity error
+      - name: Spectral gate stops the legacy contract
+        run: |
+          if npx --yes @stoplight/spectral-cli@6 lint build/invoices-api.json \
+               --ruleset templates/governance/spectral-ruleset.yaml --fail-severity error; then
+            echo "::error::the legacy contract passed the gate but should have failed"
+            exit 1
+          fi

@@ -1,0 +1,98 @@
+# Spectral ruleset for the pipeline contract gate.
+# Mirrors src/aiad/data/contract.yaml so the pipeline and the migration agent fail for the same reasons.
+#   npx @stoplight/spectral-cli lint openapi.json --ruleset templates/governance/spectral-ruleset.yaml --fail-severity error
+extends: [["spectral:oas", "recommended"]]
+
+rules:
+  info-version-semver: # INFO-001
+    description: info.version follows semantic versioning (MAJOR.MINOR.PATCH).
+    severity: error
+    given: $.info.version
+    then:
+      function: pattern
+      functionOptions:
+        match: "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+
+  info-owner-email: # INFO-002
+    description: info.contact.email names the owning team.
+    severity: error
+    given: $.info
+    then:
+      field: contact.email
+      function: truthy
+
+  server-https-versioned: # SRV-001
+    description: The server URL uses HTTPS and ends with a major version segment such as /v1.
+    severity: error
+    given: $.servers[*].url
+    then:
+      function: pattern
+      functionOptions:
+        match: "^https://.+/v[0-9]+/?$"
+
+  path-kebab-case: # PATH-001
+    description: Path segments are lowercase kebab-case or {parameters}.
+    severity: error
+    given: $.paths
+    then:
+      field: "@key"
+      function: pattern
+      functionOptions:
+        match: "^(/([a-z0-9]+(-[a-z0-9]+)*|\\{[A-Za-z][A-Za-z0-9]*\\}))+$"
+
+  path-no-verbs: # PATH-002
+    description: Paths name resources, not actions.
+    severity: error
+    given: $.paths
+    then:
+      field: "@key"
+      function: pattern
+      functionOptions:
+        notMatch: "/(get|list|fetch|create|add|update|edit|delete|remove|search|query)([A-Z]|-|/|$)"
+
+  operation-operation-id-camel-case: # OP-001
+    description: Every operation has an operationId in camelCase.
+    severity: error
+    given: $.paths[*][get,put,post,delete,patch]
+    then:
+      field: operationId
+      function: pattern
+      functionOptions:
+        match: "^[a-z][a-zA-Z0-9]*$"
+
+  operation-summary: # OP-002
+    description: Every operation has a summary.
+    severity: warn
+    given: $.paths[*][get,put,post,delete,patch]
+    then:
+      field: summary
+      function: truthy
+
+  operation-500-response: # OP-003 (the 4xx half is checked by the agent)
+    description: Every operation declares a 500 response.
+    severity: error
+    given: $.paths[*][get,put,post,delete,patch].responses
+    then:
+      field: "500"
+      function: truthy
+
+  error-responses-use-shared-schema: # ERR-001
+    description: Error responses (4xx and 5xx) use the shared Error schema.
+    severity: error
+    resolved: false
+    given: $.paths[*][get,put,post,delete,patch].responses[?(@property.match(/^[45]/))].content['application/json'].schema
+    then:
+      - field: $ref
+        function: truthy
+      - field: $ref
+        function: pattern
+        functionOptions:
+          match: "^#/components/schemas/Error$"
+
+  api-secured: # SEC-001 (global security; operations marked x-public need an ADR)
+    description: The API declares a security requirement.
+    severity: error
+    given: $
+    then:
+      field: security
+      function: truthy

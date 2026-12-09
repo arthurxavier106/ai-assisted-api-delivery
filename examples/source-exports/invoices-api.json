@@ -1,0 +1,41 @@
+{
+  "api": {
+    "name": "Invoices API",
+    "version": "2",
+    "basePath": "/invoices/v2",
+    "description": "Legacy invoicing endpoints, exported as they are today.",
+    "backend": "https://billing.internal.example.com"
+  },
+  "operations": [
+    {
+      "method": "POST",
+      "path": "/createInvoice",
+      "operationId": "CreateInvoice",
+      "summary": "Create an invoice",
+      "body": "NewInvoice",
+      "responses": { "200": { "description": "Invoice created", "schema": "Invoice" } }
+    },
+    {
+      "method": "GET",
+      "path": "/invoices/{invoiceId}",
+      "operationId": "getInvoice",
+      "responses": { "200": { "description": "Invoice found", "schema": "Invoice" } }
+    }
+  ],
+  "schemas": {
+    "Invoice": {
+      "type": "object",
+      "required": ["id", "amount"],
+      "properties": { "id": { "type": "string" }, "amount": { "type": "number" } }
+    },
+    "NewInvoice": {
+      "type": "object",
+      "required": ["amount"],
+      "properties": { "amount": { "type": "number" } }
+    }
+  },
+  "policies": [
+    { "type": "apiKey", "header": "X-API-Key" },
+    { "type": "rateLimit", "requests": 50, "per": "minute" }
+  ]
+}
